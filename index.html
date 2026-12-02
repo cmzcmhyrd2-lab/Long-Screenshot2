@@ -1,0 +1,1308 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>长图拼接</title>
+  <meta name="description" content="iPhone 离线智能长截图拼接小工具：自动识别重叠、裁切状态栏与底栏、手动微调接缝、100% 本地合成不上传。" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="长图拼接" />
+  <meta name="theme-color" content="#f3f5f8" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0f1419" media="(prefers-color-scheme: dark)" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" href="./icon-180.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png" />
+  <style>
+    :root {
+      --bg: #f3f5f8;
+      --surface: #ffffff;
+      --surface-alt: #eaf0f6;
+      --border: rgba(16, 36, 58, 0.1);
+      --text: #101e2b;
+      --text-secondary: #5c6e80;
+      --accent: #1b66a8;
+      --accent-soft: rgba(27, 102, 168, 0.11);
+      --accent-text: #ffffff;
+      --warn: #d48318;
+      --danger: #c63b32;
+      --shadow: 0 2px 10px rgba(16, 30, 43, 0.05);
+      --radius: 16px;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #0e1318;
+        --surface: #171f27;
+        --surface-alt: #1f2a35;
+        --border: rgba(220, 236, 250, 0.1);
+        --text: #edf3f8;
+        --text-secondary: #8ea1b3;
+        --accent: #4599e2;
+        --accent-soft: rgba(69, 153, 226, 0.16);
+        --accent-text: #061420;
+        --warn: #f0a841;
+        --danger: #ef6b61;
+        --shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+      }
+    }
+
+    :root[data-theme="dark"] {
+      --bg: #0e1318;
+      --surface: #171f27;
+      --surface-alt: #1f2a35;
+      --border: rgba(220, 236, 250, 0.1);
+      --text: #edf3f8;
+      --text-secondary: #8ea1b3;
+      --accent: #4599e2;
+      --accent-soft: rgba(69, 153, 226, 0.16);
+      --accent-text: #061420;
+      --warn: #f0a841;
+      --danger: #ef6b61;
+      --shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+      overscroll-behavior-y: none;
+    }
+
+    .app {
+      max-width: 520px;
+      margin: 0 auto;
+      min-height: 100dvh;
+      padding: calc(env(safe-area-inset-top, 10px) + 10px) 14px calc(env(safe-area-inset-bottom, 16px) + 84px);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* Header */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 19px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .sub {
+      font-size: 12px;
+      color: var(--text-secondary);
+      margin-top: 2px;
+    }
+
+    .top-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    .icon-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .icon-btn:active {
+      transform: scale(0.92);
+    }
+
+    /* Card */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      box-shadow: var(--shadow);
+    }
+
+    /* Upload Dropzone */
+    .dropzone {
+      border: 1.5px dashed var(--border);
+      border-radius: 14px;
+      padding: 22px 14px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      background: var(--bg);
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .dropzone.dragover {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .drop-title {
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .drop-desc {
+      font-size: 12px;
+      color: var(--text-secondary);
+      line-height: 1.5;
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .btn {
+      border: none;
+      border-radius: 12px;
+      padding: 10px 16px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: transform 0.1s ease, opacity 0.15s ease;
+    }
+
+    .btn:active {
+      transform: scale(0.96);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: var(--accent-text);
+    }
+
+    .btn-secondary {
+      background: var(--surface-alt);
+      color: var(--text);
+    }
+
+    .btn-sm {
+      padding: 6px 11px;
+      font-size: 12px;
+      border-radius: 9px;
+    }
+
+    .btn-danger-ghost {
+      background: transparent;
+      color: var(--danger);
+      padding: 6px 10px;
+      font-size: 12px;
+    }
+
+    /* Segmented Mode Bar */
+    .seg-bar {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      background: var(--surface-alt);
+      padding: 4px;
+      border-radius: 12px;
+    }
+
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 8px 4px;
+      border-radius: 9px;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .seg-btn.active {
+      background: var(--surface);
+      color: var(--text);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+    }
+
+    /* Controls */
+    .preset-pills {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
+
+    .pill {
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+
+    .pill.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .slider-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .slider-item {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .slider-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .slider-label strong {
+      color: var(--text);
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      margin: 0;
+    }
+
+    .quality-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    select {
+      background: var(--surface-alt);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 5px 8px;
+      font-size: 12px;
+      font-weight: 600;
+      outline: none;
+    }
+
+    /* Queue & Seam Fine-tuning */
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+
+    .section-title {
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .queue-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .thumb-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px;
+      border-radius: 12px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+    }
+
+    .thumb-img {
+      width: 40px;
+      height: 54px;
+      object-fit: cover;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+      background: var(--surface-alt);
+    }
+
+    .thumb-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .thumb-name {
+      font-size: 13px;
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .thumb-dim {
+      font-size: 12px;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+      margin-top: 2px;
+    }
+
+    .thumb-ops {
+      display: flex;
+      gap: 4px;
+    }
+
+    .mini-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .mini-btn:disabled {
+      opacity: 0.35;
+      cursor: default;
+    }
+
+    .mini-btn.del {
+      color: var(--danger);
+    }
+
+    .seam-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin: -2px 8px;
+      padding: 6px 10px;
+      border-radius: 10px;
+      background: var(--accent-soft);
+      font-size: 12px;
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .seam-nudge {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .nudge-btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    /* Preview */
+    .preview-meta {
+      font-size: 12px;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .preview-frame {
+      margin-top: 10px;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: repeating-conic-gradient(var(--surface-alt) 0% 25%, var(--bg) 0% 50%) 50% / 16px 16px;
+      text-align: center;
+    }
+
+    .preview-frame img {
+      display: block;
+      width: 100%;
+      height: auto;
+      max-width: 100%;
+      -webkit-touch-callout: default;
+    }
+
+    .save-hint {
+      font-size: 12px;
+      color: var(--text-secondary);
+      text-align: center;
+      margin-top: 8px;
+    }
+
+    /* Sticky bottom bar */
+    .bottom-bar {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      padding: 10px 14px calc(env(safe-area-inset-bottom, 12px) + 10px);
+      background: color-mix(in srgb, var(--surface) 88%, transparent);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-top: 1px solid var(--border);
+      display: none;
+      justify-content: center;
+      z-index: 30;
+    }
+
+    .bottom-bar.show {
+      display: flex;
+    }
+
+    .bottom-inner {
+      width: 100%;
+      max-width: 520px;
+      display: flex;
+      gap: 8px;
+    }
+
+    .bottom-inner .btn {
+      flex: 1;
+    }
+
+    .install-tip {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      line-height: 1.45;
+    }
+
+    .install-tip strong {
+      color: var(--text);
+    }
+
+    .toast {
+      position: fixed;
+      top: calc(env(safe-area-inset-top, 12px) + 52px);
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      background: var(--text);
+      color: var(--bg);
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s ease, transform 0.18s ease;
+      z-index: 80;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <div class="brand">
+        <h1>长图拼接</h1>
+        <div class="sub">自动去重无缝拼接 · 100% 本地离线合成</div>
+      </div>
+      <div class="top-actions">
+        <button id="themeBtn" class="icon-btn" type="button" aria-label="切换深浅色" title="切换深浅色">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <input id="fileInput" type="file" accept="image/*" multiple class="hidden" />
+
+    <!-- Empty / Upload Card -->
+    <section id="emptyCard" class="card">
+      <div id="dropzone" class="dropzone">
+        <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="color: var(--accent);">
+          <rect x="4" y="3" width="16" height="18" rx="3" />
+          <line x1="4" y1="12" x2="20" y2="12" stroke-dasharray="3 2" />
+          <path d="M9 8h6M9 16h6" />
+        </svg>
+        <div class="drop-title">选择多张连续截图</div>
+        <div class="drop-desc">截屏时上下略微重叠，程序会自动裁掉重复状态栏与重叠内容，无缝合成一张高清长图。所有照片仅在本机处理，绝不上传网络。</div>
+        <div class="btn-row">
+          <button id="pickBtn" class="btn btn-primary" type="button">+ 从相册选择截图</button>
+          <button id="demoBtn" class="btn btn-secondary" type="button">用示例截图体验</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Controls Card -->
+    <section id="controlsCard" class="card hidden">
+      <div class="seg-bar" role="tablist">
+        <button class="seg-btn active" data-mode="smart" type="button">智能无缝拼</button>
+        <button class="seg-btn" data-mode="vertical" type="button">直接竖拼</button>
+        <button class="seg-btn" data-mode="horizontal" type="button">横向拼图</button>
+      </div>
+
+      <div id="smartOptions">
+        <div class="preset-pills">
+          <button class="pill active" data-preset="general" type="button">通用网页/App</button>
+          <button class="pill" data-preset="chat" type="button">微信/聊天记录</button>
+          <button class="pill" data-preset="nocrop" type="button">仅去重不裁边</button>
+        </div>
+
+        <div class="slider-grid">
+          <label class="slider-item">
+            <span class="slider-label"><span>裁顶栏(第2张起)</span><strong id="topTrimVal">9%</strong></span>
+            <input id="topTrimRange" type="range" min="0" max="22" step="1" value="9" />
+          </label>
+          <label class="slider-item">
+            <span class="slider-label"><span>裁底栏(末张保留)</span><strong id="botTrimVal">5%</strong></span>
+            <input id="botTrimRange" type="range" min="0" max="22" step="1" value="5" />
+          </label>
+        </div>
+      </div>
+
+      <div id="gapOption" class="slider-grid hidden" style="grid-template-columns: 1fr;">
+        <label class="slider-item">
+          <span class="slider-label"><span>图片间距</span><strong id="gapVal">0 px</strong></span>
+          <input id="gapRange" type="range" min="0" max="32" step="2" value="0" />
+        </label>
+      </div>
+
+      <div class="quality-row">
+        <span>导出清晰度</span>
+        <select id="widthSelect">
+          <option value="1080" selected>高清（宽 1080px · 推荐）</option>
+          <option value="0">原图分辨率（超长图自动保护）</option>
+          <option value="750">轻量分享（宽 750px）</option>
+        </select>
+      </div>
+    </section>
+
+    <!-- Image Queue & Seam Controls -->
+    <section id="queueCard" class="card hidden">
+      <div class="section-head">
+        <span id="queueTitle" class="section-title">已选截图 (0)</span>
+        <div style="display:flex; gap:4px; align-items:center;">
+          <button id="addMoreBtn" class="btn btn-secondary btn-sm" type="button">+ 继续添加</button>
+          <button id="clearBtn" class="btn btn-danger-ghost" type="button">清空</button>
+        </div>
+      </div>
+      <div id="queueList" class="queue-list"></div>
+    </section>
+
+    <!-- Live Stitched Preview -->
+    <section id="previewCard" class="card hidden">
+      <div class="section-head" style="margin-bottom: 4px;">
+        <span class="section-title">长图预览</span>
+        <span id="previewMeta" class="preview-meta">合成中…</span>
+      </div>
+      <div class="preview-frame">
+        <img id="resultImg" alt="长图拼接结果" />
+      </div>
+      <div class="save-hint">iPhone 提示：可点下方「保存到相册」，或直接<strong>长按上方图片 → 存储到照片</strong></div>
+    </section>
+
+    <aside id="installTip" class="install-tip">
+      <span>在 Safari 点底部 <strong>「分享」→「添加到主屏幕」</strong>，即可像原生 App 一样离线使用长图拼接。</span>
+      <button id="installClose" type="button" style="border:none;background:transparent;color:var(--text-secondary);font-size:16px;cursor:pointer;" aria-label="关闭">×</button>
+    </aside>
+  </main>
+
+  <div id="bottomBar" class="bottom-bar">
+    <div class="bottom-inner">
+      <button id="reautoBtn" class="btn btn-secondary" type="button">重新识别接缝</button>
+      <button id="saveBtn" class="btn btn-primary" type="button">保存到相册</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    const state = {
+      items: [],       // { id, name, img, width, height, thumbUrl }
+      overlaps: [],    // overlap pixels (in normalized width space) for seam i -> i+1
+      mode: "smart",   // smart | vertical | horizontal
+      topTrim: 9,      // % trimmed from top of images 2..N
+      botTrim: 5,      // % trimmed from bottom of images 1..N-1
+      gap: 0,          // px for vertical/horizontal
+      targetWidth: 1080,
+      lastBlob: null,
+      lastUrl: null
+    };
+
+    const $ = (id) => document.getElementById(id);
+    let nextId = 1;
+    let renderTimer = null;
+
+    function showToast(msg) {
+      const t = $("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      clearTimeout(t._t);
+      t._t = setTimeout(() => t.classList.remove("show"), 2000);
+    }
+
+    function loadImageFile(file) {
+      return new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+          resolve({
+            id: nextId++,
+            name: file.name || `截图 ${nextId}`,
+            img,
+            width: img.naturalWidth,
+            height: img.naturalHeight,
+            thumbUrl: url
+          });
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(url);
+          reject(new Error("无法读取图片"));
+        };
+        img.src = url;
+      });
+    }
+
+    // Fast probe overlap detection between image A and image B
+    function detectOverlapBetween(itemA, itemB, baseW) {
+      const probeW = 110;
+      const scaleA = probeW / itemA.width;
+      const scaleB = probeW / itemB.width;
+      const hA = Math.max(20, Math.round(itemA.height * scaleA));
+      const hB = Math.max(20, Math.round(itemB.height * scaleB));
+
+      const cA = document.createElement("canvas");
+      cA.width = probeW;
+      cA.height = hA;
+      cA.getContext("2d", { willReadFrequently: true }).drawImage(itemA.img, 0, 0, probeW, hA);
+      const dA = cA.getContext("2d").getImageData(0, 0, probeW, hA).data;
+
+      const cB = document.createElement("canvas");
+      cB.width = probeW;
+      cB.height = hB;
+      cB.getContext("2d", { willReadFrequently: true }).drawImage(itemB.img, 0, 0, probeW, hB);
+      const dB = cB.getContext("2d").getImageData(0, 0, probeW, hB).data;
+
+      const validBotA = Math.round(hA * (1 - state.botTrim / 100));
+      const validTopB = Math.round(hB * (state.topTrim / 100));
+      const availA = validBotA - Math.round(hA * (state.topTrim / 100));
+      const availB = Math.round(hB * (1 - state.botTrim / 100)) - validTopB;
+
+      const minOv = Math.max(10, Math.round(Math.min(hA, hB) * 0.04));
+      const maxOv = Math.min(availA - 4, availB - 4, Math.round(Math.min(hA, hB) * 0.65));
+      if (maxOv <= minOv) return 0;
+
+      // Ignore left/right 8% margins (scrollbars / rounded corners)
+      const xStart = Math.floor(probeW * 0.08);
+      const xEnd = Math.ceil(probeW * 0.92);
+      const xStep = 2;
+
+      function rowVariance(data, y) {
+        let sum = 0, sumSq = 0, n = 0;
+        const rowOff = y * probeW * 4;
+        for (let x = xStart; x < xEnd; x += xStep) {
+          const i = rowOff + x * 4;
+          const lum = data[i] * 0.3 + data[i + 1] * 0.59 + data[i + 2] * 0.11;
+          sum += lum;
+          sumSq += lum * lum;
+          n++;
+        }
+        const mean = sum / n;
+        return sumSq / n - mean * mean;
+      }
+
+      let bestOv = 0;
+      let bestScore = Infinity;
+
+      for (let ov = minOv; ov <= maxOv; ov++) {
+        const samples = Math.min(20, ov);
+        let diffSum = 0;
+        let texturedRows = 0;
+        let totalPx = 0;
+
+        for (let s = 0; s < samples; s++) {
+          const offset = Math.floor((s + 0.5) * ov / samples);
+          const yA = validBotA - ov + offset;
+          const yB = validTopB + offset;
+          if (yA < 0 || yA >= hA || yB < 0 || yB >= hB) continue;
+
+          if (rowVariance(dA, yA) > 45) texturedRows++;
+
+          const offA = yA * probeW * 4;
+          const offB = yB * probeW * 4;
+          for (let x = xStart; x < xEnd; x += xStep) {
+            const iA = offA + x * 4;
+            const iB = offB + x * 4;
+            diffSum += Math.abs(dA[iA] - dB[iB]) + Math.abs(dA[iA + 1] - dB[iB + 1]) + Math.abs(dA[iA + 2] - dB[iB + 2]);
+            totalPx += 3;
+          }
+        }
+
+        if (totalPx === 0 || texturedRows < Math.max(2, Math.floor(samples * 0.18))) continue;
+        const avgDiff = diffSum / totalPx;
+        // Slight preference for larger overlap when scores are nearly tied
+        const score = avgDiff - Math.min(1.2, ov / hB * 1.5);
+        if (avgDiff < 17 && score < bestScore) {
+          bestScore = score;
+          bestOv = ov;
+        }
+      }
+
+      if (bestOv === 0) return 0;
+      return Math.round(bestOv * (baseW / probeW));
+    }
+
+    function getBaseWidth() {
+      if (state.items.length === 0) return 1080;
+      const maxNative = Math.max(...state.items.map((it) => it.width));
+      if (state.targetWidth === 0) return maxNative;
+      return Math.min(state.targetWidth, maxNative);
+    }
+
+    function recomputeAutoOverlaps() {
+      const baseW = getBaseWidth();
+      state.overlaps = [];
+      for (let i = 0; i < state.items.length - 1; i++) {
+        const ov = state.mode === "smart" ? detectOverlapBetween(state.items[i], state.items[i + 1], baseW) : 0;
+        state.overlaps.push(ov);
+      }
+    }
+
+    function scheduleRender() {
+      clearTimeout(renderTimer);
+      renderTimer = setTimeout(renderStitched, 60);
+    }
+
+    function renderStitched() {
+      if (state.items.length === 0) return;
+
+      const baseW = getBaseWidth();
+      const n = state.items.length;
+      const drawPlans = [];
+      let totalW = baseW;
+      let totalH = 0;
+
+      if (state.mode === "horizontal") {
+        // Normalize all images to same height (smallest height capped cleanly)
+        const minH = Math.min(...state.items.map((it) => Math.round(it.height * (baseW / it.width))));
+        const normH = Math.min(minH, 1600);
+        let curX = 0;
+        for (let i = 0; i < n; i++) {
+          const it = state.items[i];
+          const w = Math.round(it.width * (normH / it.height));
+          drawPlans.push({ img: it.img, sx: 0, sy: 0, sw: it.width, sh: it.height, dx: curX, dy: 0, dw: w, dh: normH });
+          curX += w + (i < n - 1 ? state.gap : 0);
+        }
+        totalW = curX;
+        totalH = normH;
+      } else {
+        let curY = 0;
+        for (let i = 0; i < n; i++) {
+          const it = state.items[i];
+          const scale = baseW / it.width;
+          const scaledH = Math.round(it.height * scale);
+
+          let cropTopPx = 0;
+          let cropBotPx = 0;
+          if (state.mode === "smart") {
+            if (i > 0) cropTopPx = Math.round(scaledH * (state.topTrim / 100));
+            if (i < n - 1) cropBotPx = Math.round(scaledH * (state.botTrim / 100));
+            if (i > 0) {
+              const ov = state.overlaps[i - 1] || 0;
+              cropTopPx += ov;
+            }
+          }
+
+          const remainH = Math.max(8, scaledH - cropTopPx - cropBotPx);
+          const sy = Math.min(it.height - 2, Math.round(cropTopPx / scale));
+          const sh = Math.max(2, Math.min(it.height - sy, Math.round(remainH / scale)));
+
+          drawPlans.push({
+            img: it.img,
+            sx: 0,
+            sy,
+            sw: it.width,
+            sh,
+            dx: 0,
+            dy: curY,
+            dw: baseW,
+            dh: remainH
+          });
+
+          curY += remainH + (state.mode === "vertical" && i < n - 1 ? state.gap : 0);
+        }
+        totalW = baseW;
+        totalH = curY;
+      }
+
+      // iOS Safari Canvas safe area cap (~15M pixels)
+      const MAX_PIXELS = 15000000;
+      let outScale = 1;
+      if (totalW * totalH > MAX_PIXELS) {
+        outScale = Math.sqrt(MAX_PIXELS / (totalW * totalH));
+      }
+
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(totalW * outScale));
+      canvas.height = Math.max(1, Math.round(totalH * outScale));
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      for (const p of drawPlans) {
+        ctx.drawImage(
+          p.img,
+          p.sx, p.sy, p.sw, p.sh,
+          Math.round(p.dx * outScale),
+          Math.round(p.dy * outScale),
+          Math.max(1, Math.round(p.dw * outScale)),
+          Math.max(1, Math.round(p.dh * outScale))
+        );
+      }
+
+      canvas.toBlob((blob) => {
+        if (!blob) {
+          $("previewMeta").textContent = "图片过长，请降低导出清晰度重试";
+          return;
+        }
+        if (state.lastUrl) URL.revokeObjectURL(state.lastUrl);
+        state.lastBlob = blob;
+        state.lastUrl = URL.createObjectURL(blob);
+        $("resultImg").src = state.lastUrl;
+        const sizeKB = Math.round(blob.size / 1024);
+        const sizeStr = sizeKB >= 1024 ? (sizeKB / 1024).toFixed(2) + " MB" : sizeKB + " KB";
+        const scaleNote = outScale < 0.99 ? "（已自动适配 iOS 内存）" : "";
+        $("previewMeta").textContent = `${canvas.width} × ${canvas.height} · ${sizeStr}${scaleNote}`;
+      }, "image/png");
+    }
+
+    function renderUI() {
+      const hasItems = state.items.length > 0;
+      $("emptyCard").classList.toggle("hidden", hasItems);
+      $("controlsCard").classList.toggle("hidden", !hasItems);
+      $("queueCard").classList.toggle("hidden", !hasItems);
+      $("previewCard").classList.toggle("hidden", !hasItems);
+      $("bottomBar").classList.toggle("show", hasItems);
+      $("reautoBtn").classList.toggle("hidden", state.mode !== "smart" || state.items.length < 2);
+
+      $("smartOptions").classList.toggle("hidden", state.mode !== "smart");
+      $("gapOption").classList.toggle("hidden", state.mode === "smart");
+
+      $("topTrimVal").textContent = state.topTrim + "%";
+      $("botTrimVal").textContent = state.botTrim + "%";
+      $("gapVal").textContent = state.gap + " px";
+
+      $("queueTitle").textContent = `已选截图 (${state.items.length} 张)`;
+
+      if (!hasItems) return;
+
+      const html = [];
+      state.items.forEach((it, idx) => {
+        html.push(`
+          <div class="thumb-row">
+            <img class="thumb-img" src="${it.thumbUrl}" alt="${it.name}" />
+            <div class="thumb-info">
+              <div class="thumb-name">#${idx + 1} · ${it.name}</div>
+              <div class="thumb-dim">${it.width} × ${it.height}</div>
+            </div>
+            <div class="thumb-ops">
+              <button class="mini-btn" data-act="up" data-idx="${idx}" ${idx === 0 ? "disabled" : ""} type="button" aria-label="上移">↑</button>
+              <button class="mini-btn" data-act="down" data-idx="${idx}" ${idx === state.items.length - 1 ? "disabled" : ""} type="button" aria-label="下移">↓</button>
+              <button class="mini-btn del" data-act="del" data-idx="${idx}" type="button" aria-label="删除">×</button>
+            </div>
+          </div>
+        `);
+
+        if (state.mode === "smart" && idx < state.items.length - 1) {
+          const ov = state.overlaps[idx] || 0;
+          const label = ov > 0 ? `接缝 ${idx + 1}-${idx + 2}：已去重 ${ov} px` : `接缝 ${idx + 1}-${idx + 2}：直拼（可手动微调）`;
+          html.push(`
+            <div class="seam-bar">
+              <span>${label}</span>
+              <span class="seam-nudge">
+                <button class="nudge-btn" data-seam="${idx}" data-delta="-12" type="button">−12</button>
+                <button class="nudge-btn" data-seam="${idx}" data-delta="-3" type="button">−3</button>
+                <button class="nudge-btn" data-seam="${idx}" data-delta="3" type="button">+3</button>
+                <button class="nudge-btn" data-seam="${idx}" data-delta="12" type="button">+12</button>
+              </span>
+            </div>
+          `);
+        }
+      });
+
+      $("queueList").innerHTML = html.join("");
+      scheduleRender();
+    }
+
+    async function addFiles(fileList) {
+      const files = Array.from(fileList || []).filter((f) => f.type.startsWith("image/"));
+      if (!files.length) return;
+      try {
+        const loaded = await Promise.all(files.map(loadImageFile));
+        state.items.push(...loaded);
+        recomputeAutoOverlaps();
+        renderUI();
+        showToast(`已导入 ${loaded.length} 张截图`);
+      } catch (_) {
+        showToast("部分图片读取失败");
+      }
+    }
+
+    // Generate 3 realistic overlapping iPhone chat screenshots for instant testing
+    async function loadDemoShots() {
+      const fullW = 750;
+      const shotH = 1280;
+      const topBarH = 140;
+      const botBarH = 120;
+      const messages = [
+        { me: false, text: "明天去东京大概需要换多少日元？" },
+        { me: true,  text: "看你刷卡还是现金，一般准备 5 万日元现金就够啦" },
+        { me: false, text: "现在 50000 日元大概折合多少人民币？" },
+        { me: true,  text: "我刚用桌面那个小猫货币转换器算了下，大约 2350 元" },
+        { me: false, text: "哈哈好用吗？我也要装一个" },
+        { me: true,  text: "超方便！直接 Safari 添加到主屏幕，断网都能算" },
+        { me: false, text: "对了，这家拉面店听说晚上要排队" },
+        { me: true,  text: "我们下午 5 点半去吃，顺便逛旁边的书店" },
+        { me: false, text: "OK！那我把行程表截图发你对照一下" },
+        { me: true,  text: "好嘞，收到我用长图拼接合成一张保存～" },
+        { me: false, text: "太丝滑了，连状态栏和重叠消息都能自动去重" },
+        { me: true,  text: "是的，完全离线处理不上传隐私 👍" }
+      ];
+
+      // Render full scrollable chat content onto a tall virtual canvas
+      const contentH = 2600;
+      const contentCanvas = document.createElement("canvas");
+      contentCanvas.width = fullW;
+      contentCanvas.height = contentH;
+      const cctx = contentCanvas.getContext("2d");
+      cctx.fillStyle = "#ededed";
+      cctx.fillRect(0, 0, fullW, contentH);
+
+      let y = 50;
+      messages.forEach((m, i) => {
+        cctx.font = "28px -apple-system, PingFang SC, sans-serif";
+        const maxBubbleW = 480;
+        const lines = [];
+        let line = "";
+        for (const ch of m.text) {
+          if (cctx.measureText(line + ch).width > maxBubbleW - 44) {
+            lines.push(line);
+            line = ch;
+          } else {
+            line += ch;
+          }
+        }
+        if (line) lines.push(line);
+
+        const bubbleH = lines.length * 40 + 32;
+        const bubbleW = Math.min(maxBubbleW, Math.max(...lines.map((l) => cctx.measureText(l).width)) + 48);
+
+        // Avatar
+        const avX = m.me ? fullW - 96 : 28;
+        cctx.fillStyle = m.me ? "#1b66a8" : "#0d8a72";
+        cctx.beginPath();
+        cctx.roundRect(avX, y, 68, 68, 12);
+        cctx.fill();
+        cctx.fillStyle = "#ffffff";
+        cctx.font = "bold 28px -apple-system, PingFang SC, sans-serif";
+        cctx.fillText(m.me ? "我" : "友", avX + 20, y + 44);
+
+        // Bubble
+        const bx = m.me ? fullW - 114 - bubbleW : 114;
+        cctx.fillStyle = m.me ? "#95ec69" : "#ffffff";
+        cctx.beginPath();
+        cctx.roundRect(bx, y, bubbleW, bubbleH, 14);
+        cctx.fill();
+
+        cctx.fillStyle = "#111111";
+        cctx.font = "28px -apple-system, PingFang SC, sans-serif";
+        lines.forEach((l, li) => {
+          cctx.fillText(l, bx + 24, y + 44 + li * 40);
+        });
+
+        y += Math.max(bubbleH, 74) + 38;
+        if (i === 3 || i === 7) {
+          cctx.fillStyle = "#888888";
+          cctx.font = "22px -apple-system, sans-serif";
+          const ts = i === 3 ? "昨天 20:15" : "今天 09:42";
+          const tw = cctx.measureText(ts).width;
+          cctx.fillText(ts, (fullW - tw) / 2, y - 6);
+          y += 32;
+        }
+      });
+
+      // Slice 3 overlapping screenshots with identical iOS top status/nav bar & bottom input bar
+      const scrollOffsets = [0, 680, 1340];
+      const viewH = shotH - topBarH - botBarH;
+      const demoItems = [];
+
+      for (let i = 0; i < scrollOffsets.length; i++) {
+        const sc = document.createElement("canvas");
+        sc.width = fullW;
+        sc.height = shotH;
+        const ctx = sc.getContext("2d");
+
+        // Content slice
+        ctx.drawImage(contentCanvas, 0, scrollOffsets[i], fullW, viewH, 0, topBarH, fullW, viewH);
+
+        // Simulated iOS top status + chat header
+        ctx.fillStyle = "#f5f5f5";
+        ctx.fillRect(0, 0, fullW, topBarH);
+        ctx.fillStyle = "#111111";
+        ctx.font = "bold 26px -apple-system, sans-serif";
+        ctx.fillText("09:45", 46, 50);
+        ctx.fillText("5G  100%", fullW - 156, 50);
+        ctx.font = "bold 32px -apple-system, PingFang SC, sans-serif";
+        ctx.fillText("东京行程群 (2)", 268, 110);
+        ctx.fillStyle = "rgba(0,0,0,0.08)";
+        ctx.fillRect(0, topBarH - 1, fullW, 1);
+
+        // Simulated iOS bottom input bar + home indicator
+        ctx.fillStyle = "#f7f7f7";
+        ctx.fillRect(0, shotH - botBarH, fullW, botBarH);
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.roundRect(96, shotH - botBarH + 18, fullW - 192, 56, 10);
+        ctx.fill();
+        ctx.fillStyle = "#111111";
+        ctx.beginPath();
+        ctx.roundRect(fullW / 2 - 120, shotH - 22, 240, 8, 4);
+        ctx.fill();
+
+        const blob = await new Promise((r) => sc.toBlob(r, "image/png"));
+        const file = new File([blob], `示例聊天截图_${i + 1}.png`, { type: "image/png" });
+        demoItems.push(await loadImageFile(file));
+      }
+
+      clearAll(false);
+      state.mode = "smart";
+      state.topTrim = 11;
+      state.botTrim = 10;
+      $("topTrimRange").value = 11;
+      $("botTrimRange").value = 10;
+      document.querySelectorAll(".pill").forEach((p) => p.classList.toggle("active", p.dataset.preset === "chat"));
+      document.querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.mode === "smart"));
+      state.items = demoItems;
+      recomputeAutoOverlaps();
+      renderUI();
+      showToast("已加载 3 张示例截图并自动去重拼接");
+    }
+
+    function clearAll(toast = true) {
+      state.items.forEach((it) => URL.revokeObjectURL(it.thumbUrl));
+      state.items = [];
+      state.overlaps = [];
+      if (state.lastUrl) {
+        URL.revokeObjectURL(state.lastUrl);
+        state.lastUrl = null;
+      }
+      state.lastBlob = null;
+      $("fileInput").value = "";
+      renderUI();
+      if (toast) showToast("已清空");
+    }
+
+    async function saveImage() {
+      if (!state.lastBlob) {
+        showToast("正在合成图片，请稍候");
+        return;
+      }
+      const fname = `长图拼接_${new Date().toISOString().slice(0, 10).replace(/-/g, "")}_${Date.now().toString().slice(-4)}.png`;
+      const file = new File([state.lastBlob], fname, { type: "image/png" });
+
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file], title: "长图拼接" });
+          return;
+        } catch (err) {
+          if (err && err.name === "AbortError") return;
+        }
+      }
+
+      const a = document.createElement("a");
+      a.href = state.lastUrl;
+      a.download = fname;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      showToast("已开始下载，也可长按预览图直接存储到照片");
+    }
+
+    // Events
+    $("pickBtn").addEventListener("click", (e) => { e.stopPropagation(); $("fileInput").click(); });
+    $("addMoreBtn").addEventListener("click", () => $("fileInput").click());
+    $("demoBtn").addEventListener("click", (e) => { e.stopPropagation(); loadDemoShots(); });
+    $("clearBtn").addEventListener("click", () => clearAll(true));
+    $("fileInput").addEventListener("change", (e) => { addFiles(e.target.files); e.target.value = ""; });
+
+    const dz = $("dropzone");
+    dz.addEventListener("click", () => $("fileInput").click());
+    dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.classList.add("dragover"); });
+    dz.addEventListener("dragleave", () => dz.classList.remove("dragover"));
+    dz.addEventListener("drop", (e) => { e.preventDefault(); dz.classList.remove("dragover"); addFiles(e.dataTransfer.files); });
+
+    document.querySelectorAll(".seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.mode = btn.dataset.mode;
+        document.querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("active", b === btn));
+        recomputeAutoOverlaps();
+        renderUI();
+      });
+    });
+
+    document.querySelectorAll(".pill").forEach((pill) => {
+      pill.addEventListener("click", () => {
+        document.querySelectorAll(".pill").forEach((p) => p.classList.toggle("active", p === pill));
+        const map = { general: [9, 5], chat: [11, 10], nocrop: [0, 0] };
+        const [t, b] = map[pill.dataset.preset] || [9, 5];
+        state.topTrim = t;
+        state.botTrim = b;
+        $("topTrimRange").value = t;
+        $("botTrimRange").value = b;
+        recomputeAutoOverlaps();
+        renderUI();
+      });
+    });
+
+    $("topTrimRange").addEventListener("input", (e) => {
+      state.topTrim = Number(e.target.value);
+      document.querySelectorAll(".pill").forEach((p) => p.classList.remove("active"));
+      recomputeAutoOverlaps();
+      renderUI();
+    });
+
+    $("botTrimRange").addEventListener("input", (e) => {
+      state.botTrim = Number(e.target.value);
+      document.querySelectorAll(".pill").forEach((p) => p.classList.remove("active"));
+      recomputeAutoOverlaps();
+      renderUI();
+    });
+
+    $("gapRange").addEventListener("input", (e) => {
+      state.gap = Number(e.target.value);
+      renderUI();
+    });
+
+    $("widthSelect").addEventListener("change", (e) => {
+      state.targetWidth = Number(e.target.value);
+      recomputeAutoOverlaps();
+      renderUI();
+    });
+
+    $("queueList").addEventListener("click", (e) => {
+      const actBtn = e.target.closest("[data-act]");
+      if (actBtn) {
+        const idx = Number(actBtn.dataset.idx);
+        const act = actBtn.dataset.act;
+        if (act === "up" && idx > 0) {
+          [state.items[idx - 1], state.items[idx]] = [state.items[idx], state.items[idx - 1]];
+        } else if (act === "down" && idx < state.items.length - 1) {
+          [state.items[idx + 1], state.items[idx]] = [state.items[idx], state.items[idx + 1]];
+        } else if (act === "del") {
+          const [removed] = state.items.splice(idx, 1);
+          if (removed) URL.revokeObjectURL(removed.thumbUrl);
+        }
+        recomputeAutoOverlaps();
+        renderUI();
+        return;
+      }
+
+      const nudge = e.target.closest("[data-seam]");
+      if (nudge) {
+        const sIdx = Number(nudge.dataset.seam);
+        const delta = Number(nudge.dataset.delta);
+        state.overlaps[sIdx] = Math.max(0, (state.overlaps[sIdx] || 0) + delta);
+        renderUI();
+      }
+    });
+
+    $("reautoBtn").addEventListener("click", () => {
+      recomputeAutoOverlaps();
+      renderUI();
+      showToast("已重新自动识别接缝");
+    });
+
+    $("saveBtn").addEventListener("click", saveImage);
+
+    $("themeBtn").addEventListener("click", () => {
+      const root = document.documentElement;
+      const isDark = root.getAttribute("data-theme") === "dark" ||
+        (!root.getAttribute("data-theme") && window.matchMedia("(prefers-color-scheme: dark)").matches);
+      const next = isDark ? "light" : "dark";
+      root.setAttribute("data-theme", next);
+      localStorage.setItem("longshot_theme", next);
+    });
+    const savedTheme = localStorage.getItem("longshot_theme");
+    if (savedTheme) document.documentElement.setAttribute("data-theme", savedTheme);
+
+    // iOS Safari Add-to-Home-Screen tip
+    const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent);
+    const isStandalone = window.navigator.standalone === true || window.matchMedia("(display-mode: standalone)").matches;
+    if (isIOS && !isStandalone && !localStorage.getItem("longshot_tip_closed")) {
+      $("installTip").style.display = "flex";
+    }
+    $("installClose").addEventListener("click", () => {
+      $("installTip").style.display = "none";
+      localStorage.setItem("longshot_tip_closed", "1");
+    });
+
+    // Offline Service Worker
+    if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>

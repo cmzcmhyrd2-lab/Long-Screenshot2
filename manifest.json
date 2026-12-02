@@ -1,0 +1,24 @@
+{
+  "name": "智能长截图拼接",
+  "short_name": "长图拼接",
+  "description": "iPhone 离线智能长截图拼接小工具，自动去重状态栏与重叠区域，100% 本地合成保护隐私",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f4f6f8",
+  "theme_color": "#1a5c96",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "./icon-180.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
